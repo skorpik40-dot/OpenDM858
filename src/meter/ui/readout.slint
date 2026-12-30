@@ -1,69 +1,75 @@
-// Copyright (C) 2026 OpenDM858
-// SPDX-License-Identifier: GPL-2.0-or-later
+import { Font, Theme } from "theme.slint";
+import { ValueText } from "widgets.slint";
 
-// A read-out's value: its digits in their cells. The reading card draws the main one (reading.slint), the section
-// under it the 2ND's (section.slint).
+export component Readout inherits Rectangle {
+    in property <string> value: "0.00000";
+    in property <string> unit: "V";
+    in property <bool> overload: false;
+    in property <bool> open-lead: false;
+    in property <bool> compact: false;
+    in property <bool> expanded: false;
+    in property <bool> interactive: true;
 
-import { Faces } from "theme.slint";
-import { Meter } from "meter.slint";
+    callback tapped();
 
-// A value in seven segments (or the face the user chose), right-aligned, a cell a character: a new reading redraws
-// only the cells that changed, and the digits stay put. The cells are the characters of `cells`; a decimal point
-// shares its digit's cell, as DSEG7 draws it left of where it stands, with no width of its own. A cell is an 8's
-// width at least, so the sign's cell and a blank place hold their places in any face.
-export component Digits inherits Rectangle {
-    in property <[string]> cells;
-    in property <length> size;
-    in property <color> fg;
-    // the cells hold patterns of segments (Faces.segments): DSEG7's own, cut from its 8, in its metrics whatever the
-    // value's face
-    in property <bool> segments;
-    property <string> face: root.segments ? Faces.segments : Meter.value-face;
-    // DSEG7 is bundled in bold italic only (and its segments with it); a user's face is drawn as it comes
-    property <bool> bundled: root.segments || Meter.value-face == Faces.value;
-    // a cell's text is drawn inside its box only, so the box reaches past the cell as far as the face's ink does
-    // (DSEG7's segments as far as its 8: src/ui/bind/reading.rs, value_reach)
-    property <length> pad: Math.ceil(root.size * (root.segments ? 0.05 : Meter.value-reach) / 1px) * 1px;
-    // a line of text starts above its digits' tops: the bundled face by half its line gap, 0.041 of its size (its
-    // digits are as tall as its ascent, measured on the screen); another face by its ascent less its capitals. Set
-    // that far above a line, the digits' ink starts on the line
-    out property <length> lift: root.bundled ? Math.round(0.041 * root.size / 1px) * 1px : eight.font-metrics.ascent - eight.font-metrics.cap-height;
-    // a cell's width: an 8's (all seven segments lit)
-    out property <length> cell-w: eight.preferred-width;
-    eight := Text {
-        visible: false;
-        text: root.segments ? "\u{E07F}" : "8";
-        font-family: root.face;
-        font-size: root.size;
-        font-weight: root.bundled ? 700 : 400;
-        font-italic: root.bundled;
-    }
+    property <length> digits-size: root.compact ? 46px : (root.expanded ? 144px : 88px);
+    property <length> unit-size: root.compact ? 26px : (root.expanded ? 56px : 38px);
+    property <length> sub-size: root.compact ? 12px : 15px;
+    property <string> shown: root.overload ? "OL" : root.value;
+    property <color> ink: root.overload ? Theme.warn : Theme.ink;
+
+    background: transparent;
+
     HorizontalLayout {
-        alignment: end;
-        for cell in root.cells: Rectangle {
-            width: max(probe.preferred-width, eight.preferred-width);
-            probe := Text {
-                visible: false;
-                text: cell;
-                font-family: root.face;
-                font-size: root.size;
-                font-weight: root.bundled ? 700 : 400;
-                font-italic: root.bundled;
+        spacing: root.compact ? 8px : 16px;
+        alignment: start;
+
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            clip: true;
+
+            ValueText {
+                x: 0px;
+                y: (parent.height - self.height) / 2;
+                width: max(self.preferred-width, parent.width);
+                text: root.shown;
+                color: root.ink;
+                font-size: root.digits-size;
+                font-weight: 700;
+                horizontal-alignment: left;
+                vertical-alignment: center;
+                accessible-label: "main-value";
             }
-            // its own line height, as one text's: the face's ink may reach below the font size
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+
             Text {
-                x: -root.pad;
-                y: 0px;
-                width: parent.width + 2 * root.pad;
-                text: cell;
-                color: root.fg;
-                font-family: root.face;
-                font-size: root.size;
-                font-weight: root.bundled ? 700 : 400;
-                font-italic: root.bundled;
-                horizontal-alignment: center;
-                vertical-alignment: top;
+                text: root.unit;
+                color: root.overload ? Theme.warn : Theme.ink-muted;
+                font-family: Font.ui;
+                font-size: root.unit-size;
+                font-weight: 700;
+                horizontal-alignment: left;
+                accessible-label: "main-unit";
             }
+
+            if !root.compact && root.overload: Text {
+                text: root.open-lead ? "Обрыв / Нет контакта" : "Перегрузка";
+                color: Theme.warn;
+                font-size: root.sub-size;
+                font-weight: 600;
+                horizontal-alignment: left;
+            }
+        }
+    }
+
+    if root.interactive: TouchArea {
+        clicked => {
+            root.tapped();
         }
     }
 }
